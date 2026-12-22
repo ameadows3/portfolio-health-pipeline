@@ -1,0 +1,23 @@
+version: 2
+sources:
+  - name: cms_raw
+    description: >
+      Raw CMS files loaded by pipeline/ingest.py. Every column is text, exactly
+      as published. Source: "Medicare Part D Prescribers - by Geography and Drug"
+      (data.cms.gov), data years 2023 and 2024.
+    schema: raw
+    tables:
+      - name: part_d_geo_drug
+        description: >
+          One row per geography (National or one state/territory) per drug
+          (brand name + generic name) per data year. CMS only publishes a
+          state row when the drug had at least 11 claims there.
+        columns:
+          - name: data_year
+            description: Data year, added by the loader from the file it came from.
+            data_tests: [not_null]
+          - name: Prscrbr_Geo_Lvl
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: [National, State]

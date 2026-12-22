@@ -1,0 +1,13 @@
+# Kept in the repo on purpose: DuckDB is a local file, so there are no secrets here.
+# Run dbt with --profiles-dir transform (the Makefile does this for you).
+health_pipeline:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'warehouse/health.duckdb') }}"
+      threads: 4
+    ci:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'warehouse/ci.duckdb') }}"
+      threads: 4

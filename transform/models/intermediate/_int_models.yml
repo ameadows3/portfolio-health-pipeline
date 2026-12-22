@@ -1,0 +1,10 @@
+version: 2
+models:
+  - name: int_prescribing__keyed
+    description: >
+      Staging rows with surrogate keys, minus State rows that have no state code.
+      Still contains both National and State rows.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [geography_key, drug_key, data_year]

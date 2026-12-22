@@ -1,0 +1,32 @@
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets - never commit API keys
+.env
+
+# Data and warehouse files are rebuilt by the pipeline
+data/raw/
+warehouse/
+*.duckdb
+*.duckdb.wal
+
+# dbt build output
+transform/target/
+transform/dbt_packages/
+transform/logs/
+logs/
+
+# Dagster local state
+.dagster_home/
+.tmp_dagster_home_*/
+
+# Eval run output
+ask/results/
+
+.DS_Store
+
+# dbt anonymous user id
+transform/.user.yml

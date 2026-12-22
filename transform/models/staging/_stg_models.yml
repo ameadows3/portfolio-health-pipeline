@@ -1,0 +1,41 @@
+version: 2
+models:
+  - name: stg_cms__part_d_geo_drug
+    description: >
+      Typed, renamed copy of the raw CMS file. One row per raw row (checked by
+      tests/assert_staging_matches_raw_row_count.sql).
+    columns:
+      - name: data_year
+        data_tests: [not_null]
+      - name: geo_level
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [national, state]
+      - name: geo_code
+        description: >
+          2-digit state FIPS code (or a CMS code like 9D = Unknown). Blank for
+          the National row. Known issue: each year has one State-level row with
+          no code, which the warn-level test below reports and the marts exclude.
+        data_tests:
+          - not_null:
+              config:
+                where: "geo_level = 'state'"
+                severity: warn
+      - name: brand_name
+        data_tests: [not_null]
+      - name: generic_name
+        data_tests: [not_null]
+      - name: claim_count
+        description: Number of Part D claims, including refills. Always >= 11 on state rows.
+        data_tests: [not_null, non_negative]
+      - name: total_drug_cost
+        description: >
+          Gross drug cost in dollars: what the plan, the beneficiary and others
+          paid together, including dispensing fees. It is before manufacturer
+          rebates, which CMS does not publish at this level.
+        data_tests: [not_null, non_negative]
+      - name: beneficiary_count
+        description: Distinct beneficiaries for this drug. Null when CMS suppressed it (fewer than 11).
+        data_tests: [non_negative]

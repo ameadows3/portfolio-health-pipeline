@@ -1,0 +1,270 @@
+version: 2
+
+models:
+  - name: dim_drug
+    description: >
+      Drug dimension. One row per drug, where a drug is a (brand_name, generic_name)
+      pair as CMS reports it. Generic products have the generic name as the brand
+      name (for example brand_name = 'Atorvastatin Calcium').
+    columns:
+      - name: drug_key
+        description: Surrogate key (md5 of lower-cased brand|generic).
+        data_tests: [unique, not_null]
+      - name: brand_name
+        description: Brand (proprietary) name as written by CMS, e.g. 'Eliquis', 'Ozempic'.
+        data_tests: [not_null]
+      - name: generic_name
+        description: Generic (active ingredient) name, e.g. 'Apixaban', 'Semaglutide'.
+        data_tests: [not_null]
+      - name: is_opioid
+        description: True if CMS flagged the drug as an opioid in any row.
+      - name: is_long_acting_opioid
+        description: True if CMS flagged the drug as a long-acting opioid in any row.
+      - name: is_antibiotic
+        description: True if CMS flagged the drug as an antibiotic in any row.
+      - name: is_antipsychotic
+        description: True if CMS flagged the drug as an antipsychotic in any row.
+      - name: first_year_seen
+        description: First data year (2023 or 2024) the drug appears.
+      - name: last_year_seen
+        description: Last data year the drug appears.
+
+  - name: dim_geography
+    description: >
+      Geography dimension for state-level rows: 50 states, DC, US territories, and
+      CMS catch-all codes (Unknown, Foreign Country, Armed Forces). Filter
+      geo_type = 'state_or_dc' to get the 50 states plus DC.
+    columns:
+      - name: geography_key
+        description: Surrogate key (md5 of geo_code).
+        data_tests: [unique, not_null]
+      - name: geo_code
+        description: 2-digit state FIPS code, or a CMS code such as '9D' (Unknown).
+        data_tests: [unique, not_null]
+      - name: geo_name
+        description: Full name, e.g. 'New York', 'Puerto Rico', 'Unknown'.
+        data_tests: [not_null]
+      - name: state_abbr
+        description: USPS abbreviation (e.g. 'NY'). Null for territories and other codes.
+      - name: geo_type
+        description: "'state_or_dc', 'territory' or 'other'."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [state_or_dc, territory, other]
+      - name: census_region
+        description: Census region (Northeast, Midwest, South, West). Null outside the 50 states + DC.
+      - name: census_division
+        description: Census division, e.g. 'Middle Atlantic'. Null outside the 50 states + DC.
+
+  - name: fct_prescribing_state
+    description: >
+      Fact table at the grain of one state-level geography x one drug x one year.
+      Measures are prescribing totals for prescribers located in that state.
+      claim_count, fill_30day_count, total_drug_cost and the cost-share columns
+      can be summed. beneficiary_count and prescriber_count cannot be summed
+      across drugs (the same person is counted once per drug). CMS only
+      publishes a state row when the drug had at least 11 claims there.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [geography_key, drug_key, data_year]
+    columns:
+      - name: prescribing_key
+        description: Surrogate key of the row.
+        data_tests: [unique, not_null]
+      - name: geography_key
+        description: FK to dim_geography.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_geography')
+                field: geography_key
+      - name: drug_key
+        description: FK to dim_drug.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_drug')
+                field: drug_key
+      - name: data_year
+        description: Calendar year of the claims (2023 or 2024).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [2023, 2024]
+                quote: false
+      - name: prescriber_count
+        description: Number of distinct prescribers in the state who prescribed the drug.
+      - name: claim_count
+        description: Number of Part D claims (prescriptions including refills).
+        data_tests: [not_null, non_negative]
+      - name: fill_30day_count
+        description: Claims standardized to 30-day supplies (a 90-day fill counts as 3).
+        data_tests: [non_negative]
+      - name: total_drug_cost
+        description: >
+          Gross drug cost in US dollars paid by the plan, the beneficiary and
+          others, before manufacturer rebates.
+        data_tests: [not_null, non_negative]
+      - name: beneficiary_count
+        description: Distinct beneficiaries; null when suppressed (fewer than 11). Not additive across drugs.
+      - name: ge65_claim_count
+        description: Claims for beneficiaries aged 65 or older; null when suppressed.
+      - name: ge65_fill_30day_count
+        description: 30-day fills for beneficiaries 65+; null when suppressed.
+      - name: ge65_total_drug_cost
+        description: Drug cost for beneficiaries 65+; null when suppressed.
+      - name: ge65_beneficiary_count
+        description: Beneficiaries 65+; null when suppressed.
+      - name: is_ge65_suppressed
+        description: True when CMS hid the 65+ values for privacy.
+      - name: lis_beneficiary_cost_share
+        description: Out-of-pocket cost paid by beneficiaries with the Low-Income Subsidy.
+      - name: nonlis_beneficiary_cost_share
+        description: Out-of-pocket cost paid by beneficiaries without the Low-Income Subsidy.
+      - name: beneficiary_out_of_pocket_cost
+        description: lis + non-LIS beneficiary out-of-pocket cost, in dollars.
+        data_tests: [non_negative]
+
+  - name: fct_prescribing_national
+    description: >
+      Fact table at the grain of one drug x one year, from the CMS National rows.
+      Use this for national totals; it is slightly higher than the sum of
+      states because small state counts are suppressed.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [drug_key, data_year]
+    columns:
+      - name: national_prescribing_key
+        data_tests: [unique, not_null]
+      - name: drug_key
+        description: FK to dim_drug.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_drug')
+                field: drug_key
+      - name: data_year
+        description: Calendar year (2023 or 2024).
+        data_tests: [not_null]
+      - name: prescriber_count
+        description: Distinct prescribers nationally.
+      - name: claim_count
+        description: Part D claims nationally.
+        data_tests: [not_null, non_negative]
+      - name: fill_30day_count
+        description: Claims standardized to 30-day supplies.
+      - name: total_drug_cost
+        description: Gross drug cost in US dollars, before rebates.
+        data_tests: [not_null, non_negative]
+      - name: beneficiary_count
+        description: Distinct beneficiaries nationally (null if suppressed).
+      - name: ge65_claim_count
+        description: Claims for beneficiaries aged 65+.
+      - name: ge65_total_drug_cost
+        description: Drug cost for beneficiaries aged 65+.
+      - name: lis_beneficiary_cost_share
+        description: Out-of-pocket cost paid by Low-Income Subsidy beneficiaries.
+      - name: nonlis_beneficiary_cost_share
+        description: Out-of-pocket cost paid by non-LIS beneficiaries.
+      - name: beneficiary_out_of_pocket_cost
+        description: Total beneficiary out-of-pocket cost (LIS + non-LIS).
+
+  - name: mart_state_year_summary
+    description: >
+      One row per state-level geography per year. Totals come from
+      fct_prescribing_state; ratios are computed from the totals. Shares and
+      _pct columns are fractions (0.05 = 5%). YoY columns are null for 2023.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [geography_key, data_year]
+    columns:
+      - name: geography_key
+        data_tests: [not_null]
+      - name: geo_code
+        description: State FIPS code.
+      - name: geo_name
+        description: State or territory name, e.g. 'New York'.
+      - name: state_abbr
+        description: USPS abbreviation; null outside 50 states + DC.
+      - name: geo_type
+        description: "'state_or_dc', 'territory' or 'other'."
+      - name: census_region
+        description: Census region; null outside 50 states + DC.
+      - name: data_year
+        description: 2023 or 2024.
+      - name: drugs_with_claims
+        description: Number of distinct drugs with a published row for the state that year.
+      - name: claim_count
+        description: Total Part D claims.
+      - name: fill_30day_count
+        description: Total 30-day-equivalent fills.
+      - name: total_drug_cost
+        description: Total gross drug cost in dollars.
+        data_tests: [not_null, non_negative]
+      - name: beneficiary_out_of_pocket_cost
+        description: Total beneficiary out-of-pocket cost in dollars.
+      - name: opioid_claim_count
+        description: Claims for drugs flagged as opioids.
+      - name: antibiotic_claim_count
+        description: Claims for drugs flagged as antibiotics.
+      - name: cost_per_claim
+        description: total_drug_cost / claim_count, in dollars.
+      - name: cost_per_30day_fill
+        description: total_drug_cost / fill_30day_count, in dollars.
+      - name: opioid_claim_share
+        description: opioid_claim_count / claim_count (fraction).
+      - name: antibiotic_claim_share
+        description: antibiotic_claim_count / claim_count (fraction).
+      - name: out_of_pocket_share
+        description: beneficiary_out_of_pocket_cost / total_drug_cost (fraction).
+      - name: total_drug_cost_yoy_pct
+        description: Change in total_drug_cost vs the prior year (fraction). Null for 2023.
+      - name: cost_per_claim_yoy_pct
+        description: Change in cost_per_claim vs the prior year (fraction). Null for 2023.
+
+  - name: mart_drug_national_yoy
+    description: >
+      One row per drug comparing national 2023 and 2024 totals. Drugs present
+      in only one year have nulls for the other year. _pct columns are
+      fractions (0.25 = +25%).
+    columns:
+      - name: drug_key
+        data_tests: [unique, not_null]
+      - name: brand_name
+        description: Brand name, e.g. 'Ozempic'.
+      - name: generic_name
+        description: Generic name, e.g. 'Semaglutide'.
+      - name: is_opioid
+      - name: is_antibiotic
+      - name: is_antipsychotic
+      - name: total_drug_cost_2023
+        description: National gross drug cost in 2023, dollars.
+      - name: total_drug_cost_2024
+        description: National gross drug cost in 2024, dollars.
+      - name: total_drug_cost_change
+        description: 2024 cost minus 2023 cost (missing year treated as 0), dollars.
+      - name: total_drug_cost_change_pct
+        description: 2024 / 2023 cost - 1 (fraction). Null if either year is missing.
+      - name: claim_count_2023
+        description: National claims in 2023.
+      - name: claim_count_2024
+        description: National claims in 2024.
+      - name: cost_per_claim_2023
+        description: Dollars per claim in 2023.
+      - name: cost_per_claim_2024
+        description: Dollars per claim in 2024.
+      - name: beneficiary_count_2023
+        description: Distinct beneficiaries in 2023 (null if suppressed).
+      - name: beneficiary_count_2024
+        description: Distinct beneficiaries in 2024 (null if suppressed).
+      - name: cost_rank_2024
+        description: Rank by 2024 national cost (1 = highest). Null-cost drugs rank last.

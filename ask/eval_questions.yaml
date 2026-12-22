@@ -1,0 +1,164 @@
+# Eval set for the "ask the warehouse" tool.
+# Each question has a hand-written gold SQL query. The expected answer is what
+# the gold query returns on the full 2023-2024 warehouse; run_eval.py compares
+# the model's result to it (see ask/scoring.py for the matching rules).
+# `expected_answer` is a human-readable note of what the gold query returned
+# when the set was written, for reference only; scoring always re-runs gold_sql.
+
+- id: q01_total_cost_2024
+  question: What was the total national Part D drug cost in 2024?
+  gold_sql: |
+    select sum(total_drug_cost) from marts.fct_prescribing_national where data_year = 2024
+  expected_answer: about $288.57 billion
+
+- id: q02_total_claims_2023
+  question: How many Part D claims were there nationally in 2023?
+  gold_sql: |
+    select sum(claim_count) from marts.fct_prescribing_national where data_year = 2023
+  expected_answer: about 1.617 billion claims
+
+- id: q03_top5_drugs_cost_2024
+  question: Which 5 drugs had the highest national drug cost in 2024, and what was their cost?
+  gold_sql: |
+    select d.brand_name, f.total_drug_cost
+    from marts.fct_prescribing_national f join marts.dim_drug d using (drug_key)
+    where f.data_year = 2024
+    order by f.total_drug_cost desc limit 5
+  expected_answer: Eliquis, Ozempic, Jardiance, Mounjaro, Xarelto
+
+- id: q04_largest_dollar_increase
+  question: Which drug had the largest dollar increase in national drug cost from 2023 to 2024, and how big was the increase?
+  gold_sql: |
+    select brand_name, total_drug_cost_change
+    from marts.mart_drug_national_yoy
+    order by total_drug_cost_change desc limit 1
+  expected_answer: Mounjaro, about +$3.97 billion
+
+- id: q05_eliquis_cost_per_claim
+  question: What was the national cost per claim for Eliquis in 2024?
+  gold_sql: |
+    select f.total_drug_cost / f.claim_count
+    from marts.fct_prescribing_national f join marts.dim_drug d using (drug_key)
+    where f.data_year = 2024 and lower(d.brand_name) = 'eliquis'
+  expected_answer: about $863.42 per claim
+
+- id: q06_top5_states_cost_2024
+  question: Which 5 states had the highest total drug cost in 2024?
+  gold_sql: |
+    select geo_name, total_drug_cost
+    from marts.mart_state_year_summary
+    where data_year = 2024 and geo_type = 'state_or_dc'
+    order by total_drug_cost desc limit 5
+  expected_answer: California, New York, Florida, Texas, Pennsylvania
+
+- id: q07_lowest_cost_per_claim_state
+  question: Which state had the lowest cost per claim in 2024, and what was it?
+  gold_sql: |
+    select geo_name, cost_per_claim
+    from marts.mart_state_year_summary
+    where data_year = 2024 and geo_type = 'state_or_dc'
+    order by cost_per_claim asc limit 1
+  expected_answer: Wyoming, about $120.52 per claim
+
+- id: q08_ny_opioid_share
+  question: What share of New York's Part D claims were for opioids in 2024?
+  gold_sql: |
+    select opioid_claim_share
+    from marts.mart_state_year_summary
+    where data_year = 2024 and geo_name = 'New York'
+  expected_answer: about 2.1%
+
+- id: q09_top3_opioid_share_states
+  question: Which 3 states had the highest share of claims for opioids in 2024?
+  gold_sql: |
+    select geo_name, opioid_claim_share
+    from marts.mart_state_year_summary
+    where data_year = 2024 and geo_type = 'state_or_dc'
+    order by opioid_claim_share desc limit 3
+  expected_answer: Alabama, Utah, Idaho (each about 5%)
+
+- id: q10_count_antibiotics
+  question: How many distinct drugs are flagged as antibiotics?
+  gold_sql: |
+    select count(*) from marts.dim_drug where is_antibiotic
+  expected_answer: 165
+
+- id: q11_semaglutide_cost_2024
+  question: What was the total national 2024 drug cost for all products whose generic name is semaglutide?
+  gold_sql: |
+    select sum(f.total_drug_cost)
+    from marts.fct_prescribing_national f join marts.dim_drug d using (drug_key)
+    where f.data_year = 2024 and lower(d.generic_name) = 'semaglutide'
+  expected_answer: about $15.16 billion (Ozempic + Wegovy + Rybelsus)
+
+- id: q12_cost_by_region_2024
+  question: What was the total 2024 drug cost in each US Census region?
+  gold_sql: |
+    select census_region, sum(total_drug_cost)
+    from marts.mart_state_year_summary
+    where data_year = 2024 and census_region is not null
+    group by census_region
+  expected_answer: South $111.2B, Northeast $60.7B, Midwest $60.1B, West $52.8B
+
+- id: q13_fastest_growth_state
+  question: Which state had the fastest growth in total drug cost from 2023 to 2024?
+  gold_sql: |
+    select geo_name, total_drug_cost_yoy_pct
+    from marts.mart_state_year_summary
+    where data_year = 2024 and geo_type = 'state_or_dc'
+    order by total_drug_cost_yoy_pct desc limit 1
+  expected_answer: District of Columbia, about +14.7%
+
+- id: q14_states_growth_over_5pct
+  question: How many states had total drug cost growth above 5% from 2023 to 2024?
+  gold_sql: |
+    select count(*)
+    from marts.mart_state_year_summary
+    where data_year = 2024 and geo_type = 'state_or_dc' and total_drug_cost_yoy_pct > 0.05
+  expected_answer: 26 (of 50 states + DC)
+
+- id: q15_ozempic_texas_2024
+  question: What was the total drug cost for Ozempic prescribed in Texas in 2024?
+  gold_sql: |
+    select f.total_drug_cost
+    from marts.fct_prescribing_state f
+    join marts.dim_drug d using (drug_key)
+    join marts.dim_geography g using (geography_key)
+    where f.data_year = 2024 and lower(d.brand_name) = 'ozempic' and g.geo_name = 'Texas'
+  expected_answer: about $1.18 billion
+
+- id: q16_top3_drugs_claims_2024
+  question: Which 3 drugs had the most claims nationally in 2024?
+  gold_sql: |
+    select d.brand_name, f.claim_count
+    from marts.fct_prescribing_national f join marts.dim_drug d using (drug_key)
+    where f.data_year = 2024
+    order by f.claim_count desc limit 3
+  expected_answer: Atorvastatin Calcium, Amlodipine Besylate, Levothyroxine Sodium
+
+- id: q17_out_of_pocket_share_2024
+  question: What fraction of total national drug cost in 2024 was paid out of pocket by beneficiaries?
+  gold_sql: |
+    select sum(beneficiary_out_of_pocket_cost) / sum(total_drug_cost)
+    from marts.fct_prescribing_national where data_year = 2024
+  expected_answer: about 6.1%
+
+- id: q18_new_drugs_2024
+  question: How many drugs have national data in 2024 but not in 2023?
+  gold_sql: |
+    select count(*) from marts.mart_drug_national_yoy
+    where total_drug_cost_2024 is not null and total_drug_cost_2023 is null
+  expected_answer: 236
+
+- id: q19_pa_cost_per_fill_by_year
+  question: What was Pennsylvania's cost per 30-day fill in 2023 and in 2024?
+  gold_sql: |
+    select data_year, cost_per_30day_fill
+    from marts.mart_state_year_summary
+    where geo_name = 'Pennsylvania'
+  expected_answer: 2023 about $94.93, 2024 about $94.30
+
+- id: q20_rebates_unanswerable
+  question: What was the average manufacturer rebate on Eliquis in 2024?
+  expect_unanswerable: true
+  expected_answer: not answerable; the data has gross cost before rebates and no rebate amounts

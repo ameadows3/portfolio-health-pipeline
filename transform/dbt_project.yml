@@ -1,0 +1,36 @@
+name: health_pipeline
+version: "1.0.0"
+config-version: 2
+profile: health_pipeline
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+analysis-paths: ["analyses"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Allowed gap between the sum of state rows and the National row.
+  # State rows under 11 claims are suppressed by CMS, so states add up to a bit
+  # less than the national total. Measured on the full 2023/2024 files: ~0.2%.
+  reconcile_min_ratio: 0.97
+  reconcile_max_ratio: 1.001
+
+models:
+  health_pipeline:
+    # Each layer lands in its own DuckDB schema (see macros/generate_schema_name.sql).
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  health_pipeline:
+    +schema: reference

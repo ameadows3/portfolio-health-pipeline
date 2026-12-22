@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    env:
+      # CI uses the small sample committed in data/sample/, so it never
+      # downloads from CMS and needs no secrets. The AI eval is not run here
+      # because it calls a paid API.
+      DUCKDB_PATH: warehouse/ci.duckdb
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Python unit tests (SQL guard, eval scorer)
+        run: uv run pytest -q
+
+      - name: Load sample data into DuckDB
+        run: uv run python -m pipeline.ingest --sample
+
+      - name: dbt build (models + all tests)
+        run: uv run dbt build --project-dir transform --profiles-dir transform --target ci
+
+      - name: Warehouse data-quality checks
+        run: uv run python -m pipeline.quality
+
+      - name: Dagster definitions load
+        run: uv run dagster definitions validate -m orchestration.definitions
+
+      - name: dbt docs generate
+        run: uv run dbt docs generate --project-dir transform --profiles-dir transform --target ci

@@ -1,0 +1,20 @@
+version: 2
+seeds:
+  - name: state_regions
+    description: >
+      Hand-maintained lookup of the 50 states and DC to US Census Bureau regions
+      and divisions, keyed by the 2-digit state FIPS code CMS uses.
+    config:
+      column_types:
+        geo_code: varchar
+    columns:
+      - name: geo_code
+        description: 2-digit state FIPS code (text, keeps the leading zero).
+        data_tests: [unique, not_null]
+      - name: state_abbr
+        data_tests: [unique, not_null]
+      - name: census_region
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Northeast, Midwest, South, West]
