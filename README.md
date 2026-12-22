@@ -8,6 +8,9 @@ measures its accuracy.
 It is deliberately small: one dataset, two years, about 230,000 rows. The point is
 to show each layer done properly, not to cover every drug question.
 
+Built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool,
+including the code, the docs and the eval questions.
+
 ## The business question
 
 **What drove the growth in Medicare Part D drug spending from 2023 to 2024, and
@@ -263,7 +266,7 @@ How it works:
 [`ask/eval_questions.yaml`](ask/eval_questions.yaml) has 20 questions, from simple
 totals to multi-table joins and year-over-year comparisons. One question can't be
 answered from this data (drug rebates), and the model passes it only by declining.
-Each answerable question has a hand-written gold SQL query.
+Each answerable question has a reference ("gold") SQL query.
 [`ask/run_eval.py`](ask/run_eval.py) runs gold and model queries and compares the
 **results**, not the SQL text. The comparison ignores column names, extra columns
 and row order, and allows a 0.5% numeric tolerance; see [`ask/scoring.py`](ask/scoring.py).
@@ -272,8 +275,8 @@ and row order, and allows a 0.5% numeric tolerance; see [`ask/scoring.py`](ask/s
 correct decline, all on the first attempt. The run took 32 seconds and cost about
 $0.08 in API usage (with the schema prompt already cached).
 
-Limits of this eval: 20 questions is small, and I wrote both the questions and
-the schema docs, so the score shows the tool works on questions like these. It
+Limits of this eval: 20 questions is small, and the questions and the
+schema docs were written together, so the score shows the tool works on questions like these. It
 does not show how well it handles any question a user might ask. This is one run,
 and a perfect score also means the set is too easy to show where the tool breaks.
 Harder and more ambiguous questions are the next step.

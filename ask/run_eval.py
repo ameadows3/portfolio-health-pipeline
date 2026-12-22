@@ -1,7 +1,7 @@
 """Score the "ask the warehouse" tool against ask/eval_questions.yaml.
 
 For each question:
-  * run the hand-written gold SQL to get the expected result
+  * run the reference (gold) SQL to get the expected result
   * ask Claude, run its SQL, and compare results (ask/scoring.py)
   * for questions marked expect_unanswerable, pass only if the model declines
 

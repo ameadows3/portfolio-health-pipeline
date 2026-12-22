@@ -1,5 +1,5 @@
 # Eval set for the "ask the warehouse" tool.
-# Each question has a hand-written gold SQL query. The expected answer is what
+# Each question has a reference (gold) SQL query. The expected answer is what
 # the gold query returns on the full 2023-2024 warehouse; run_eval.py compares
 # the model's result to it (see ask/scoring.py for the matching rules).
 # `expected_answer` is a human-readable note of what the gold query returned
